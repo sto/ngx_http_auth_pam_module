@@ -32,6 +32,7 @@ typedef struct {
     ngx_str_t   service_name;   /* pam service name */
     ngx_flag_t  set_pam_env;    /* flag that indicates if we should export
                                    variables to PAM or NOT */
+	ngx_str_t   allowed_users;  /* comma separated list of allowed users */
 } ngx_http_auth_pam_loc_conf_t;
 
 /* Module handler */
@@ -83,6 +84,14 @@ static ngx_command_t  ngx_http_auth_pam_commands[] = {
       ngx_conf_set_flag_slot,
       NGX_HTTP_LOC_CONF_OFFSET,
       offsetof(ngx_http_auth_pam_loc_conf_t, set_pam_env),
+      NULL },
+
+    { ngx_string("auth_pam_allowed_users"),
+      NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF|NGX_HTTP_LMT_CONF
+                        |NGX_CONF_TAKE1,
+      ngx_conf_set_str_slot,
+      NGX_HTTP_LOC_CONF_OFFSET,
+      offsetof(ngx_http_auth_pam_loc_conf_t, allowed_users),
       NULL },
 
     ngx_null_command
@@ -234,6 +243,39 @@ ngx_http_auth_pam_handler(ngx_http_request_t *r)
     return ngx_http_auth_pam_authenticate(r, ctx, &ctx->passwd, alcf);
 }
 
+/*
+ * Function to check if a user is in the list of allowed users.
+ */
+static int
+is_allowed_user(const char *allowed_users, const char *user)
+{
+    if (*allowed_users == 0) {
+        return 1;
+    }
+
+    int found = 0;
+
+    const char *delimiter = ",";
+
+    char *allowed_users_dup = strdup(allowed_users);
+    char *token;
+
+    token = strtok(allowed_users_dup, delimiter);
+
+    while (token != NULL) {
+        if (!strcmp(token, user)) {
+            found = 1;
+            break;
+        }
+
+        token = strtok(NULL, delimiter);
+    }
+
+    free(allowed_users_dup);
+
+    return found;
+}
+
 /**
  * create a key value pair from the given key and value string
  */
@@ -324,6 +366,15 @@ ngx_http_auth_pam_authenticate(ngx_http_request_t *r,
     conv_info.appdata_ptr = (void *) &ainfo;
 
     pamh = NULL;
+
+	/* Check if user is in allowed users list */
+    if (alcf->allowed_users.len > 0 &&
+        !is_allowed_user((const char*)alcf->allowed_users.data, (const char*)ainfo.username.data)) {
+        ngx_log_error(NGX_LOG_CRIT, r->connection->log, 0,
+                      "PAM: User is not in allowed users list: %s",
+                      ainfo.username.data);
+        return NGX_HTTP_INTERNAL_SERVER_ERROR;
+    }
 
     /* Initialize PAM */
     if (alcf->service_name.data == NULL) {
