@@ -18,7 +18,7 @@ release.
 
 ### Configuration
 
-The module only has two directives:
+The module only has three directives:
 
 - ``auth_pam``: This is the http authentication realm. If given the value
   ``off`` the module is disabled (needed when we want to override the value
@@ -26,6 +26,10 @@ The module only has two directives:
 
 - ``auth_pam_service_name``: this is the PAM service name and by default it is
   set to ``nginx``.
+
+- ``auth_pam_allowed_users``: A comma separated list of allowed user names.
+  Any attempt to login with a user not in this list will make the authentication
+  fail even if the user is in the PAM database.
 
 ### Examples
 
